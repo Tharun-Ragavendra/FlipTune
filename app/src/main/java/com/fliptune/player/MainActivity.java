@@ -67,6 +67,24 @@ public final class MainActivity extends Activity {
                 Prefs.store(this).edit().putBoolean("strong_awake",checked).apply());
         root.addView(stronger);
         root.addView(text("Requests a dim screen wake lock only while the cover player is open. Some Samsung firmware may ignore it. Disable if it affects the main display; use Stop cover mode when finished.",12,MUTED));
+        CheckBox touch = new CheckBox(this);
+        touch.setText("Auto-touch keep-awake (experimental)");
+        touch.setChecked(Prefs.store(this).getBoolean("auto_touch",false));
+        touch.setOnCheckedChangeListener((b,checked) ->
+                Prefs.store(this).edit().putBoolean("auto_touch",checked).apply());
+        root.addView(touch);
+        root.addView(text("Optional: sends a short keep-awake touch only to a checked blank area in FlipTune's own visible cover window. It requires Accessibility permission to verify the window and dispatch gestures. No window content is read or shared; stop cover mode to stop touches.",12,MUTED));
+        root.addView(button("Enable cover keep-awake accessibility", () -> {
+            try {startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
+            catch(RuntimeException e){Toast.makeText(this,"Accessibility settings unavailable",Toast.LENGTH_SHORT).show();}
+        }));
+        CheckBox focus = new CheckBox(this);
+        focus.setText("Try focusable cover window");
+        focus.setChecked(Prefs.store(this).getBoolean("focusable_cover",false));
+        focus.setOnCheckedChangeListener((b,checked) ->
+                Prefs.store(this).edit().putBoolean("focusable_cover",checked).apply());
+        root.addView(focus);
+        root.addView(text("Alternative without accessibility. Changing this requires stopping and restarting cover mode. Turn it off if the player doesn't show.",12,MUTED));
         root.addView(button("2. Start cover mode", () -> {
             if(!Settings.canDrawOverlays(this)) {
                 coverStatus.setText("First grant display over other apps.");
@@ -77,6 +95,7 @@ public final class MainActivity extends Activity {
                 requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},20);
             }
             try {
+                Prefs.store(this).edit().putBoolean("cover_mode_requested",true).apply();
                 startForegroundService(new Intent(this,CoverService.class));
                 coverStatus.setText("Starting. Fold the phone and wake its cover screen.");
             } catch(RuntimeException e) {
@@ -84,6 +103,7 @@ public final class MainActivity extends Activity {
             }
         }));
         root.addView(button("Stop cover mode", () -> {
+            Prefs.store(this).edit().putBoolean("cover_mode_requested",false).apply();
             stopService(new Intent(this,CoverService.class));
             coverStatus.setText("Stopped. The Samsung cover screen is restored.");
         }));

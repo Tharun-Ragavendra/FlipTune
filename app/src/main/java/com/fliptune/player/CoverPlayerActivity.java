@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.Rect;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.media.session.MediaController;
 import android.os.Bundle;
 import android.os.Handler;
@@ -30,6 +32,9 @@ public final class CoverPlayerActivity extends Activity {
     private LinearLayout root;
     private TextView title, artist, toggle, countdown;
     private ImageView art;
+    private View keepAlivePad;
+    private long lastRealTouch, lastAutoAttempt;
+    private boolean touching;
     private Bitmap lastArt;
     private long expiresAt;
     private boolean started;
@@ -66,8 +71,11 @@ public final class CoverPlayerActivity extends Activity {
         }
         setShowWhenLocked(true);
         getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        if (Prefs.store(this).getBoolean("focusable_cover",false)) {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        } else getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         getWindow().setDecorFitsSystemWindows(false);
         getWindow().setLayout(-1,-1);
         active = new WeakReference<>(this);
@@ -113,7 +121,17 @@ public final class CoverPlayerActivity extends Activity {
             resetTimeout();
             update();
         });
-        root.addView(countdown,new LinearLayout.LayoutParams(-1,dp(17)));
+        // Reserved non-clickable pad. Only this blank cell may receive synthetic touches.
+        LinearLayout bottom = new LinearLayout(this);
+        keepAlivePad = new View(this);
+        keepAlivePad.setContentDescription("Blank keep-awake area");
+        keepAlivePad.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        keepAlivePad.setOnTouchListener((v,e) -> true);
+        bottom.addView(keepAlivePad,new LinearLayout.LayoutParams(dp(30),-1));
+        bottom.addView(countdown,new LinearLayout.LayoutParams(0,-1,1));
+        View balance = new View(this);
+        bottom.addView(balance,new LinearLayout.LayoutParams(dp(30),-1));
+        root.addView(bottom,new LinearLayout.LayoutParams(-1,dp(20)));
         setContentView(root);
         root.setOnTouchListener((v,event) -> true);
         CoverDisplay.status(this,"Cover player attached on display " + d.getDisplayId());
@@ -123,6 +141,42 @@ public final class CoverPlayerActivity extends Activity {
         TextView v=label(s,21,Color.WHITE); v.setGravity(Gravity.CENTER); v.setContentDescription(desc);
         v.setOnClickListener(w -> { Media.control(this,action); update(); });
         return v;
+    }
+
+    private Rect padBounds() {
+        Rect rect = new Rect();
+        if (keepAlivePad == null || !keepAlivePad.isShown() ||
+                keepAlivePad.getWidth() <= 0 || keepAlivePad.getHeight() <= 0) return rect;
+        int[] pos = new int[2];
+        keepAlivePad.getLocationOnScreen(pos);
+        rect.set(pos[0],pos[1],pos[0]+keepAlivePad.getWidth(),pos[1]+keepAlivePad.getHeight());
+        return rect;
+    }
+
+    boolean canAutoTouch(int displayId) {
+        Display d = getDisplay();
+        long now = SystemClock.elapsedRealtime();
+        return started && !isFinishing() && CoverService.running &&
+                Prefs.store(this).getBoolean("auto_touch",false) &&
+                root != null && root.isShown() && root.isAttachedToWindow() &&
+                CoverDisplay.isCover(d) && d.getDisplayId() == displayId &&
+                d.getState() == Display.STATE_ON && Settings.canDrawOverlays(this) &&
+                now < expiresAt && !touching && now - lastRealTouch >= 3500;
+    }
+
+    private void maybeAutoTouch() {
+        long now = SystemClock.elapsedRealtime();
+        Display d = getDisplay();
+        if (d == null || !canAutoTouch(d.getDisplayId()) ||
+                now-lastAutoAttempt < 4000 || !CoverTouchService.connected()) return;
+        Rect target=padBounds();
+        if (target.isEmpty()) return;
+        AccessibilityNodeInfo info = keepAlivePad.createAccessibilityNodeInfo();
+        if (info == null) return;
+        int id = info.getWindowId();
+        // This method uses an ID from our own view, not a tree from another app.
+        lastAutoAttempt = now;
+        CoverTouchService.tapOwnCover(this,d.getDisplayId(),id,target);
     }
 
     private void resetTimeout() {
@@ -215,6 +269,7 @@ public final class CoverPlayerActivity extends Activity {
                 releaseAwake();
             } else if (SystemClock.elapsedRealtime() < expiresAt) {
                 keepAwake();
+                maybeAutoTouch();
             }
             update();
             handler.postDelayed(this,1000);
@@ -225,6 +280,9 @@ public final class CoverPlayerActivity extends Activity {
         super.onStart();
         if (root==null) return;
         started=true;
+        touching=false;
+        lastRealTouch=SystemClock.elapsedRealtime();
+        lastAutoAttempt=lastRealTouch;
         CoverDisplay.status(this,"Cover player started");
         resetTimeout();
         handler.removeCallbacks(tick);
@@ -232,7 +290,18 @@ public final class CoverPlayerActivity extends Activity {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        if (event.getActionMasked()==MotionEvent.ACTION_DOWN) resetTimeout();
+        // The blank pad does not reset the user-selected timeout; real touches
+        // elsewhere do. Do not inject while a user gesture is in progress.
+        boolean onPad=padBounds().contains((int)event.getRawX(),(int)event.getRawY());
+        if (event.getActionMasked()==MotionEvent.ACTION_DOWN && !onPad) {
+            touching=true;
+            lastRealTouch=SystemClock.elapsedRealtime();
+            resetTimeout();
+        }
+        if (event.getActionMasked()==MotionEvent.ACTION_UP || event.getActionMasked()==MotionEvent.ACTION_CANCEL) {
+            if (touching) lastRealTouch=SystemClock.elapsedRealtime();
+            touching=false;
+        }
         return super.dispatchTouchEvent(event);
     }
 

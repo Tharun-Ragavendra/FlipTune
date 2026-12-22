@@ -34,6 +34,11 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled cover display music controls" />
         </service>
+        <service android:name=".CoverTouchService" android:label="FlipTune cover keep-awake"
+            android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/cover_accessibility" />
+        </service>
         <service android:name=".MediaListener" android:label="FlipTune music access"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">

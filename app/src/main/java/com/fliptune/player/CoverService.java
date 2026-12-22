@@ -50,6 +50,7 @@ public final class CoverService extends Service implements DisplayManager.Displa
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
+            Prefs.store(this).edit().putBoolean("cover_mode_requested",false).apply();
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -65,7 +66,7 @@ public final class CoverService extends Service implements DisplayManager.Displa
                 .setContentIntent(setup).setOngoing(true)
                 .addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
         startForeground(23,n);
-        if (!Settings.canDrawOverlays(this)) {
+        if (!Settings.canDrawOverlays(this) || !Prefs.store(this).getBoolean("cover_mode_requested",false)) {
             CoverDisplay.status(this,"Overlay permission missing");
             stopSelf();
             return START_NOT_STICKY;
@@ -75,7 +76,7 @@ public final class CoverService extends Service implements DisplayManager.Displa
         CoverDisplay.status(this,"Waiting for cover display");
         handler.removeCallbacks(check);
         handler.post(check);
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     private void checkCover() {

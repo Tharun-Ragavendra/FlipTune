@@ -10,4 +10,5 @@
         <item name="android:statusBarColor">#101114</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+    <string name="cover_access_description">Optional keep-awake helper for FlipTune. Checks that the visible cover window belongs to FlipTune, then sends a short tap to a reserved blank area while cover mode is active. No screen content is saved or transmitted.</string>
 </resources>

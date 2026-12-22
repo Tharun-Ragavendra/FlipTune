@@ -58,6 +58,9 @@ final class CoverDisplay {
               .append(" state=").append(d.getState())
               .append(isCover(d) ? " [cover candidate]" : "").append('\n');
         }
+        b.append("Auto-touch enabled: ").append(Prefs.store(context).getBoolean("auto_touch",false)).append('\n');
+        b.append("Accessibility connected: ").append(CoverTouchService.connected()).append('\n');
+        b.append("Focusable cover: ").append(Prefs.store(context).getBoolean("focusable_cover",false)).append('\n');
         b.append("Last event: ").append(Prefs.store(context).getString("cover_status", "Not started"));
         b.append("\nRecent events:\n").append(Prefs.store(context).getString("cover_history", ""));
         return b.toString();
