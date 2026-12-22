@@ -78,6 +78,13 @@ public final class MainActivity extends Activity {
             try {startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
             catch(RuntimeException e){Toast.makeText(this,"Accessibility settings unavailable",Toast.LENGTH_SHORT).show();}
         }));
+        CheckBox panel = new CheckBox(this);
+        panel.setText("Service-hosted cover player (new)");
+        panel.setChecked(Prefs.store(this).getBoolean("service_overlay",true));
+        panel.setOnCheckedChangeListener((b,checked) ->
+            Prefs.store(this).edit().putBoolean("service_overlay",checked).apply());
+        root.addView(panel);
+        root.addView(text("Uses the optional accessibility helper to display the player without depending on a background Activity. Restart cover mode after changing this. If it doesn't appear, turn this option off.",12,MUTED));
         CheckBox focus = new CheckBox(this);
         focus.setText("Try focusable cover window");
         focus.setChecked(Prefs.store(this).getBoolean("focusable_cover",false));

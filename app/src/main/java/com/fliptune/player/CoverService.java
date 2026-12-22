@@ -88,13 +88,18 @@ public final class CoverService extends Service implements DisplayManager.Displa
         if (state != Display.STATE_ON) {
             attemptedThisWake = false;
             CoverPlayerActivity.closeActive();
+            CoverTouchService.hidePanel();
         } else if (lastCoverState != Display.STATE_ON) {
             attemptedThisWake = false;
         }
         lastCoverState = state;
         if (state == Display.STATE_ON && !attemptedThisWake) {
             attemptedThisWake = true;
-            CoverDisplay.launch(this,d);
+            boolean panelMode = Prefs.store(this).getBoolean("service_overlay",true);
+            if (!panelMode || !CoverTouchService.showPanel(d)) {
+                CoverDisplay.status(this,"Using original activity cover mode");
+                CoverDisplay.launch(this,d);
+            }
         }
     }
 
@@ -113,6 +118,7 @@ public final class CoverService extends Service implements DisplayManager.Displa
         if (displays != null) displays.unregisterDisplayListener(this);
         try { unregisterReceiver(screen); } catch (RuntimeException ignored) {}
         CoverPlayerActivity.closeActive();
+        CoverTouchService.hidePanel();
         CoverDisplay.status(this,"Cover mode stopped");
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
