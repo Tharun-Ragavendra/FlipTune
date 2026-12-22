@@ -35,7 +35,12 @@ final class CoverDisplay {
     }
 
     static void status(Context context, String value) {
-        Prefs.store(context).edit().putString("cover_status", value).apply();
+        android.content.SharedPreferences prefs = Prefs.store(context);
+        String previous = prefs.getString("cover_history", "");
+        String line = android.text.format.DateFormat.format("HH:mm:ss", System.currentTimeMillis()) + " " + value;
+        String history = previous + line + "\n";
+        if (history.length() > 2500) history = history.substring(history.length() - 2500);
+        prefs.edit().putString("cover_status", value).putString("cover_history", history).apply();
         Log.i(TAG, value);
     }
 
@@ -44,6 +49,8 @@ final class CoverDisplay {
         b.append(android.os.Build.MODEL).append(" / Android ").append(android.os.Build.VERSION.RELEASE).append('\n');
         b.append("Overlay permission: ").append(Settings.canDrawOverlays(context)).append('\n');
         b.append("Service: ").append(CoverService.running).append('\n');
+        b.append("Timeout: ").append(Prefs.label(context)).append('\n');
+        b.append("Strong keep awake: ").append(Prefs.store(context).getBoolean("strong_awake",true)).append('\n');
         for (Display d : context.getSystemService(DisplayManager.class).getDisplays()) {
             Display.Mode m = d.getMode();
             b.append("Display ").append(d.getDisplayId()).append(" ").append(d.getName())
@@ -52,6 +59,7 @@ final class CoverDisplay {
               .append(isCover(d) ? " [cover candidate]" : "").append('\n');
         }
         b.append("Last event: ").append(Prefs.store(context).getString("cover_status", "Not started"));
+        b.append("\nRecent events:\n").append(Prefs.store(context).getString("cover_history", ""));
         return b.toString();
     }
 

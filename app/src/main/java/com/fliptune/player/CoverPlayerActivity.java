@@ -8,6 +8,7 @@ import android.media.session.MediaController;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -32,10 +33,17 @@ public final class CoverPlayerActivity extends Activity {
     private Bitmap lastArt;
     private long expiresAt;
     private boolean started;
+    private PowerManager.WakeLock screenLock;
+    private long renewAt;
+    private boolean wakeLockFailed;
+    private static final long LOCK_LEASE_MS = 120_000L;
 
     static void closeActive() {
         CoverPlayerActivity a = active.get();
-        if (a != null && !a.isFinishing()) a.finish();
+        if (a != null && !a.isFinishing()) {
+            a.releaseAwake();
+            a.finish();
+        }
     }
 
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -121,7 +129,64 @@ public final class CoverPlayerActivity extends Activity {
         if (root == null) return;
         int minutes=Prefs.minutes(this);
         expiresAt=minutes==0?Long.MAX_VALUE:SystemClock.elapsedRealtime()+minutes*60000L;
+        keepAwake();
+    }
+
+    // A bounded lease, renewed only while the cover player is visible. No wake-up
+    // flag: never wake a sleeping screen or fight the physical power button.
+    @SuppressWarnings("deprecation")
+    private void keepAwake() {
+        if (!started || root == null || !CoverService.running) return;
+        Display d = getDisplay();
+        if (!CoverDisplay.isCover(d) || d.getState() != Display.STATE_ON
+                || !Settings.canDrawOverlays(this)) {
+            releaseAwake();
+            return;
+        }
         root.setKeepScreenOn(true);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (!Prefs.store(this).getBoolean("strong_awake", true)) {
+            releaseScreenLock();
+            return;
+        }
+        if (wakeLockFailed) return;
+        try {
+            long now = SystemClock.elapsedRealtime();
+            if (screenLock == null) {
+                PowerManager pm = createDisplayContext(d).getSystemService(PowerManager.class);
+                if (!pm.isWakeLockLevelSupported(PowerManager.SCREEN_DIM_WAKE_LOCK)) {
+                    wakeLockFailed = true;
+                    CoverDisplay.status(this,"Screen wake lock not supported");
+                    return;
+                }
+                screenLock = pm.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "FlipTune:CoverScreen");
+                screenLock.setReferenceCounted(false);
+            }
+            if (!screenLock.isHeld() || now >= renewAt) {
+                boolean wasHeld = screenLock.isHeld();
+                screenLock.acquire(LOCK_LEASE_MS);
+                renewAt = now + LOCK_LEASE_MS / 2;
+                if (!wasHeld) CoverDisplay.status(this,"Cover screen wake lock acquired");
+            }
+        } catch (RuntimeException e) {
+            wakeLockFailed = true;
+            CoverDisplay.status(this,"Cover wake lock rejected: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private void releaseScreenLock() {
+        if (screenLock != null) {
+            try { if (screenLock.isHeld()) screenLock.release(); }
+            catch (RuntimeException ignored) {}
+            screenLock = null;
+            renewAt = 0;
+        }
+    }
+
+    private void releaseAwake() {
+        if (root != null) root.setKeepScreenOn(false);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        releaseScreenLock();
     }
 
     private void update() {
@@ -137,7 +202,7 @@ public final class CoverPlayerActivity extends Activity {
         if (expiresAt==Long.MAX_VALUE) countdown.setText("∞  Never");
         else {
             long left=expiresAt-SystemClock.elapsedRealtime();
-            if (left<=0) { countdown.setText("Normal timeout"); root.setKeepScreenOn(false); }
+            if (left<=0) { countdown.setText("Normal timeout"); releaseAwake(); }
             else countdown.setText("Awake "+((left+59999)/60000)+" min");
         }
     }
@@ -146,6 +211,11 @@ public final class CoverPlayerActivity extends Activity {
         @Override public void run() {
             if (!started || root==null) return;
             if (!CoverDisplay.isCover(getDisplay()) || !Settings.canDrawOverlays(CoverPlayerActivity.this)) { finish(); return; }
+            if (getDisplay().getState() != Display.STATE_ON) {
+                releaseAwake();
+            } else if (SystemClock.elapsedRealtime() < expiresAt) {
+                keepAwake();
+            }
             update();
             handler.postDelayed(this,1000);
         }
@@ -155,6 +225,7 @@ public final class CoverPlayerActivity extends Activity {
         super.onStart();
         if (root==null) return;
         started=true;
+        CoverDisplay.status(this,"Cover player started");
         resetTimeout();
         handler.removeCallbacks(tick);
         handler.post(tick);
@@ -168,11 +239,13 @@ public final class CoverPlayerActivity extends Activity {
     @Override public void onStop() {
         started=false;
         handler.removeCallbacks(tick);
-        if(root!=null) root.setKeepScreenOn(false);
+        releaseAwake();
+        CoverDisplay.status(this,"Cover player stopped (display state "+(getDisplay()==null?"missing":getDisplay().getState())+")");
         super.onStop();
     }
 
     @Override public void onDestroy() {
+        releaseAwake();
         if (active.get()==this) active.clear();
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();

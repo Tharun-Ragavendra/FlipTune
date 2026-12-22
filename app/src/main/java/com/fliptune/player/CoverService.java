@@ -29,16 +29,11 @@ public final class CoverService extends Service implements DisplayManager.Displa
 
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
-                handler.removeCallbacks(check);
-                attemptedThisWake = false;
-                lastCoverState = Display.STATE_UNKNOWN;
-                CoverPlayerActivity.closeActive();
-            } else {
-                // Some Samsung builds update display state after the screen broadcast.
-                handler.removeCallbacks(check);
-                handler.postDelayed(check, 300);
-            }
+            // SCREEN_OFF can relate to the inner panel during a fold.
+            // The actual cover display state is authoritative.
+            CoverDisplay.status(CoverService.this, "Screen broadcast: " + i.getAction());
+            handler.removeCallbacks(check);
+            handler.postDelayed(check, 250);
         }
     };
 
@@ -88,6 +83,7 @@ public final class CoverService extends Service implements DisplayManager.Displa
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
         Display d = CoverDisplay.find(this);
         int state = d == null ? Display.STATE_UNKNOWN : d.getState();
+        if (state != lastCoverState) CoverDisplay.status(this,"Cover display state " + lastCoverState + " -> " + state);
         if (state != Display.STATE_ON) {
             attemptedThisWake = false;
             CoverPlayerActivity.closeActive();
@@ -101,9 +97,14 @@ public final class CoverService extends Service implements DisplayManager.Displa
         }
     }
 
-    @Override public void onDisplayAdded(int id) { checkCover(); }
-    @Override public void onDisplayChanged(int id) { checkCover(); }
-    @Override public void onDisplayRemoved(int id) { checkCover(); }
+    private void scheduleCheck() {
+        handler.removeCallbacks(check);
+        handler.postDelayed(check, 200);
+    }
+
+    @Override public void onDisplayAdded(int id) { scheduleCheck(); }
+    @Override public void onDisplayChanged(int id) { scheduleCheck(); }
+    @Override public void onDisplayRemoved(int id) { scheduleCheck(); }
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public void onDestroy() {
         running = false;

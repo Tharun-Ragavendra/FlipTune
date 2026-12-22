@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -59,6 +60,13 @@ public final class MainActivity extends Activity {
             try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))); }
             catch(RuntimeException e) { Toast.makeText(this,"Overlay settings unavailable",Toast.LENGTH_SHORT).show(); }
         }));
+        CheckBox stronger = new CheckBox(this);
+        stronger.setText("Stronger keep-awake (recommended)");
+        stronger.setChecked(Prefs.store(this).getBoolean("strong_awake",true));
+        stronger.setOnCheckedChangeListener((b, checked) ->
+                Prefs.store(this).edit().putBoolean("strong_awake",checked).apply());
+        root.addView(stronger);
+        root.addView(text("Requests a dim screen wake lock only while the cover player is open. Some Samsung firmware may ignore it. Disable if it affects the main display; use Stop cover mode when finished.",12,MUTED));
         root.addView(button("2. Start cover mode", () -> {
             if(!Settings.canDrawOverlays(this)) {
                 coverStatus.setText("First grant display over other apps.");
