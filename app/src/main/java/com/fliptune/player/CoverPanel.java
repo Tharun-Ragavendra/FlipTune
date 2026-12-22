@@ -35,11 +35,8 @@ final class CoverPanel {
     private final WindowManager windows;
     private final WindowManager.LayoutParams params;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private LinearLayout root;
-    private TextView title, artist, toggle, countdown;
-    private ImageView art;
+    private VinylPlayerView root;
     private View pad;
-    private Bitmap lastArt;
     private boolean shown, touching, failedWakeLock;
     private long expiresAt, lastRealTouch, lastAutoAttempt, renewAt;
     private PowerManager.WakeLock lock;
@@ -74,7 +71,11 @@ final class CoverPanel {
 
     void show() {
         if (!eligibleDisplay()) throw new IllegalStateException("Cover display inactive");
-        root=new LinearLayout(context) {
+        root=new VinylPlayerView(context,()->CoverTouchService.hidePanel(),()->{
+            int old=Prefs.minutes(context);
+            Prefs.setMinutes(context,old==0?1:old<=1?5:old<=5?15:old<=15?60:0);
+            resetTimeout();update();
+        }) {
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
                 boolean onPad=padBounds().contains((int)event.getRawX(),(int)event.getRawY());
                 if (event.getActionMasked()==MotionEvent.ACTION_DOWN && !onPad) {
@@ -90,58 +91,13 @@ final class CoverPanel {
                 return super.dispatchTouchEvent(event);
             }
         };
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);
-        root.setPadding(dp(7),dp(4),dp(7),dp(3));
-        root.setOnTouchListener((v,e)->true);
-        LinearLayout top=new LinearLayout(context); top.setGravity(Gravity.CENTER_VERTICAL);
-        art=new ImageView(context); art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        art.setImageResource(R.drawable.ic_fliptune);
-        LinearLayout.LayoutParams artwork=new LinearLayout.LayoutParams(dp(40),dp(40));
-        artwork.setMarginEnd(dp(7)); top.addView(art,artwork);
-        LinearLayout words=new LinearLayout(context); words.setOrientation(LinearLayout.VERTICAL);
-        title=label("No music playing",14,Color.WHITE); title.setTypeface(null,Typeface.BOLD);
-        artist=label("Start a music app",10,MUTED);
-        words.addView(title); words.addView(artist);
-        top.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-        TextView close=label("×",19,MUTED); close.setGravity(Gravity.CENTER);
-        close.setContentDescription("Return to Samsung cover screen");
-        close.setOnClickListener(v->CoverTouchService.hidePanel());
-        top.addView(close,new LinearLayout.LayoutParams(dp(28),-1));
-        root.addView(top,new LinearLayout.LayoutParams(-1,0,1.1f));
-        LinearLayout controls=new LinearLayout(context); controls.setGravity(Gravity.CENTER);
-        controls.addView(control("|◀","Previous","prev"),new LinearLayout.LayoutParams(0,-1,1));
-        toggle=control("▶","Play or pause","play"); toggle.setTextColor(MINT);
-        controls.addView(toggle,new LinearLayout.LayoutParams(0,-1,1));
-        controls.addView(control("▶|","Next","next"),new LinearLayout.LayoutParams(0,-1,1));
-        root.addView(controls,new LinearLayout.LayoutParams(-1,0,0.85f));
-        LinearLayout footer=new LinearLayout(context);
-        pad=new View(context); pad.setContentDescription("Blank keep-awake area");
-        pad.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        pad.setOnTouchListener((v,e)->true);
-        footer.addView(pad,new LinearLayout.LayoutParams(dp(32),-1));
-        countdown=label("",10,MINT); countdown.setGravity(Gravity.CENTER);
-        countdown.setOnClickListener(v->{
-            int old=Prefs.minutes(context);
-            Prefs.setMinutes(context,old==0?1:old<=1?5:old<=5?15:old<=15?60:0);
-            resetTimeout(); update();
-        });
-        footer.addView(countdown,new LinearLayout.LayoutParams(0,-1,1));
-        footer.addView(new View(context),new LinearLayout.LayoutParams(dp(32),-1));
-        root.addView(footer,new LinearLayout.LayoutParams(-1,dp(20)));
+        pad=root.pad;
         windows.addView(root,params);
         shown=true;
         lastRealTouch=lastAutoAttempt=SystemClock.elapsedRealtime();
         resetTimeout();
         CoverDisplay.status(service,"Service-hosted cover overlay attached to display "+displayId);
         handler.post(tick);
-    }
-
-    private TextView control(String text,String desc,String action) {
-        TextView v=label(text,21,Color.WHITE);
-        v.setGravity(Gravity.CENTER); v.setContentDescription(desc);
-        v.setOnClickListener(w->{Media.control(context,action);update();});
-        return v;
     }
 
     private boolean eligibleDisplay() {
@@ -212,16 +168,12 @@ final class CoverPanel {
         if(info!=null)service.tapPanel(this,displayId,info.getWindowId(),target);
     }
     private void update(){
-        if(!shown||title==null)return;
-        MediaController mc=Media.active(context);
-        title.setText(Media.title(mc));artist.setText(Media.artist(mc));
-        toggle.setText(Media.playing(mc)?"Ⅱ":"▶");
-        Bitmap cover=Media.art(mc);
-        if(cover!=lastArt){if(cover==null)art.setImageResource(R.drawable.ic_fliptune);else art.setImageBitmap(cover);lastArt=cover;}
-        if(expiresAt==Long.MAX_VALUE)countdown.setText("∞ Never");
-        else{
+        if(!shown||root==null)return;
+        root.refresh();
+        if(expiresAt==Long.MAX_VALUE)root.setTimer("∞ Never");
+        else {
             long left=expiresAt-SystemClock.elapsedRealtime();
-            countdown.setText(left<=0?"Normal timeout":"Awake "+((left+59999)/60000)+" min");
+            root.setTimer(left<=0?"Normal timeout":"Awake "+((left+59999)/60000)+" min");
         }
     }
     private final Runnable tick=new Runnable(){

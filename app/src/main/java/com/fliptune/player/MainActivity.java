@@ -53,6 +53,13 @@ public final class MainActivity extends Activity {
         TextView header = text("FlipTune", 30, INK); header.setTypeface(null,Typeface.BOLD); root.addView(header);
         root.addView(text("Cover-screen music player",14,MUTED));
         root.addView(button("Open music player", () -> startActivity(new Intent(this, PlayerActivity.class))));
+        root.addView(button("View favorite tracks", () -> {
+            String[] names=MediaExtras.favoriteNames(this);
+            android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("FlipTune favorites");
+            if(names.length==0)dialog.setMessage("Tap the heart on the cover player to save a track here.");
+            else dialog.setMessage(android.text.TextUtils.join("\n\n",names));
+            dialog.setPositiveButton("Close",null).show();
+        }));
         TextView coverTitle = text("Direct cover mode (experimental)",19,MINT);
         coverTitle.setPadding(0,dp(12),0,0); root.addView(coverTitle);
         root.addView(text("Shows FlipTune on the outer screen without Samsung's widget picker. The overlay shows song information and music controls even when the phone is folded and locked.",12,MUTED));
