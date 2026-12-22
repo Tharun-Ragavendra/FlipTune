@@ -1,2 +1,37 @@
-# FlipTune
-Free configurable cover-screen music player for Galaxy Z Flip 3.
+# FlipTune 0.1 — Android 15 cover-player prototype
+
+A free, offline, original Android app for an always-visible music-control screen. No ads, subscriptions, network permission or root. It controls a running Android media session (Spotify, YouTube Music, local players, etc.), rather than playing audio itself.
+
+## Important compatibility limitation
+
+The Galaxy Z Flip 3's stock Samsung cover-screen widget picker accepts only OEM-supported widgets. A standard Android AppWidget will generally **not** appear there. FlipTune includes a normal widget for use in compatible third-party widget hosts, plus a compact standalone **FlipTune Player** activity intended to be launched on the cover using SamSprung TooUI or another compatible launcher. Compatibility on One UI/Android 15 isn't device-tested. Android can still enforce a Samsung cover-display power policy even when a foreground window requests keep-awake.
+
+The app's **Never** mode uses Android's FLAG_KEEP_SCREEN_ON while its player is visible, not a background wake lock. The widget itself cannot hold this flag because its window belongs to the widget host. The optional Samsung setting is separate: if your firmware exposes the "cover_screen_timeout" system setting and allows writes, FlipTune can attempt to change it. It uses 24 hours for Never in this experimental setting, not infinity. It verifies only setting readback, not actual display behavior. The original value can be restored from the setup app. No firmware, system package, or lock-screen changes are required.
+
+## Build (Ubuntu or Windows)
+
+1. Install Android Studio (https://developer.android.com/studio).
+2. In SDK Manager, install Android SDK Platform 35 and Build Tools 35.
+3. Open this folder as a project in Android Studio. It uses Android Gradle Plugin 8.7.3, Gradle 8.9 or compatible, and JDK 17.
+4. Let Gradle sync, select **Build > Build Bundle(s) / APK(s) > Build APK(s)** (menu wording may vary).
+5. Find the debug APK in `app/build/outputs/apk/debug/app-debug.apk`.
+6. Copy it to the phone and install it, or use `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+
+If Gradle 8.9+ and JDK 17 are already installed, run `gradle :app:assembleDebug` in this folder.
+
+This archive contains a buildable project structure but no prebuilt APK; Android SDK/build tools were unavailable in the creation environment, so assembly and runtime testing are still required.
+
+## Setup and use
+
+1. Open **FlipTune Setup** and tap **Enable music access**. Enable FlipTune in Android's notification access settings. This grants the listener access to notifications; the app does not retain or transmit them, and only uses active session metadata/control.
+2. Choose Never, a preset, or enter your own timeout in minutes (1–1440).
+3. Start music in any supported app.
+4. In a compatible cover-screen launcher, launch **FlipTune Player**. On the player, tap the time label to cycle common timeout presets; custom values are set in Setup. The timer restarts after interaction. The full player can display album art, track title, artist and previous/play-pause/next.
+5. For a widget host, add **FlipTune Music** as a standard widget. Its title launches the player; the timer opens setup. The actual widget isn't able to enforce keep-awake on its host.
+6. Optional: if you want to use the factory music widget, grant Modify system settings and try "Apply saved timeout to Samsung cover." If the setting doesn't exist or is rejected, leave it unchanged. Restore the original timeout from Setup if needed.
+
+Turn the display off manually when finished. Long static screen-on periods increase battery drain and risk OLED burn-in; use low brightness.
+
+## Optional GitHub build
+
+If you prefer not to install the Android SDK locally, the included `.github/workflows/build-apk.yml` can build the debug APK in GitHub Actions. Create a repository you control, put the **contents** of this project at its root, then run the **Build FlipTune APK** workflow. Download the FlipTune-debug-APK artifact after a successful run. GitHub's free Actions quota and availability vary by account. The project has not been uploaded to GitHub on your behalf.
