@@ -22,7 +22,7 @@ import android.widget.Toast;
 
 public final class MainActivity extends Activity {
     private static final int INK = Color.WHITE, MUTED = 0xffa7aab0, MINT = 0xffa6e3c7;
-    private TextView timer, status;
+    private TextView timer, status, coverStatus;
     private EditText custom;
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     private TextView text(String s, int size, int color) {
@@ -52,6 +52,41 @@ public final class MainActivity extends Activity {
         TextView header = text("FlipTune", 30, INK); header.setTypeface(null,Typeface.BOLD); root.addView(header);
         root.addView(text("Cover-screen music player",14,MUTED));
         root.addView(button("Open music player", () -> startActivity(new Intent(this, PlayerActivity.class))));
+        TextView coverTitle = text("Direct cover mode (experimental)",19,MINT);
+        coverTitle.setPadding(0,dp(12),0,0); root.addView(coverTitle);
+        root.addView(text("Shows FlipTune on the outer screen without Samsung's widget picker. The overlay shows song information and music controls even when the phone is folded and locked.",12,MUTED));
+        root.addView(button("1. Allow display over other apps", () -> {
+            try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))); }
+            catch(RuntimeException e) { Toast.makeText(this,"Overlay settings unavailable",Toast.LENGTH_SHORT).show(); }
+        }));
+        root.addView(button("2. Start cover mode", () -> {
+            if(!Settings.canDrawOverlays(this)) {
+                coverStatus.setText("First grant display over other apps.");
+                return;
+            }
+            if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},20);
+            }
+            try {
+                startForegroundService(new Intent(this,CoverService.class));
+                coverStatus.setText("Starting. Fold the phone and wake its cover screen.");
+            } catch(RuntimeException e) {
+                coverStatus.setText("Start failed: "+e.getClass().getSimpleName());
+            }
+        }));
+        root.addView(button("Stop cover mode", () -> {
+            stopService(new Intent(this,CoverService.class));
+            coverStatus.setText("Stopped. The Samsung cover screen is restored.");
+        }));
+        root.addView(button("Copy cover diagnostics", () -> {
+            String info=CoverDisplay.diagnostics(this);
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("FlipTune diagnostics",info));
+            coverStatus.setText(info+"\nCopied.");
+        }));
+        coverStatus=text(CoverDisplay.diagnostics(this),12,MUTED);
+        root.addView(coverStatus);
+
         root.addView(button("Enable music access", () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
         root.addView(text("Music access lets FlipTune read active media sessions and send playback commands. Nothing is uploaded.",12,MUTED));
         timer = text("Player screen: " + Prefs.label(this),19,MINT);
@@ -93,6 +128,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onResume() {
         super.onResume();
+        if(coverStatus!=null) coverStatus.setText(CoverDisplay.diagnostics(this));
         if(timer!=null) timer.setText("Player screen: "+Prefs.label(this));
         MusicWidget.refresh(this);
     }

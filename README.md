@@ -1,6 +1,12 @@
-# FlipTune 0.1 — Android 15 cover-player prototype
+# FlipTune 0.2 — Android 15 cover-player prototype
 
 A free, offline, original Android app for an always-visible music-control screen. No ads, subscriptions, network permission or root. It controls a running Android media session (Spotify, YouTube Music, local players, etc.), rather than playing audio itself.
+
+## Direct cover mode (0.2 experiment)
+
+On a Galaxy Z Flip 3, enable **Display over other apps** in FlipTune Setup, select a timeout, and tap **Start cover mode**. Start music, fold the phone, and wake the outer display. FlipTune attempts to attach its own music controls to the 512×260 secondary display using Android's display-targeted activity and overlay APIs. This is not a native Samsung widget; it does not modify the Samsung widget picker, defeat the secure lock screen, or require root. Song information will be visible while the cover display is locked. Tap × to return to the stock cover screen until the next wake, or Stop cover mode in Setup (or in its ongoing notification) to disable the feature. The service does not start automatically after reboot. No accessibility permission is required.
+
+If it does not appear, unfold the phone, tap **Copy cover diagnostics**, and share the results. Device compatibility and screen timeout behavior must be tested on actual firmware. Android may deny the activity launch, or Samsung may suspend the outer panel despite the keep-awake request. The standard widget and standalone player are still available.
 
 ## Important compatibility limitation
 
@@ -19,7 +25,7 @@ The app's **Never** mode uses Android's FLAG_KEEP_SCREEN_ON while its player is 
 
 If Gradle 8.9+ and JDK 17 are already installed, run `gradle :app:assembleDebug` in this folder.
 
-This archive contains a buildable project structure but no prebuilt APK; Android SDK/build tools were unavailable in the creation environment, so assembly and runtime testing are still required.
+GitHub Actions builds an APK artifact. Runtime testing on a physical Galaxy Z Flip 3 is still required.
 
 ## Setup and use
 
@@ -34,4 +40,4 @@ Turn the display off manually when finished. Long static screen-on periods incre
 
 ## Optional GitHub build
 
-If you prefer not to install the Android SDK locally, the included `.github/workflows/build-apk.yml` can build the debug APK in GitHub Actions. Create a repository you control, put the **contents** of this project at its root, then run the **Build FlipTune APK** workflow. Download the FlipTune-debug-APK artifact after a successful run. GitHub's free Actions quota and availability vary by account. The project has not been uploaded to GitHub on your behalf.
+If you prefer not to install the Android SDK locally, the included `.github/workflows/build-apk.yml` can build the debug APK in GitHub Actions. Create a repository you control, put the **contents** of this project at its root, then run the **Build FlipTune APK** workflow. Download the FlipTune-debug-APK artifact after a successful run. GitHub's free Actions quota and availability vary by account. The project is built by GitHub Actions in this repository.
