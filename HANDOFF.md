@@ -1,4 +1,15 @@
-# FlipTune — AI handoff (0.7)
+# FlipTune — AI handoff (0.8)
+
+Updated 2026-12-30; branch main; previous verified baseline `328a65e` (v0.7, CI run `52886752469`). User wanted a more modern OLED design, multiple favorite Bluetooth devices with quick status/priority (honest about Android 15 A2DP auto-connect limits), and an always-on cover-mode music notification where the main action is turning it off.
+
+- `MainActivity.java`: redesigned OLED dashboard (`#090B0F` background, `#131720` bordered cards, `#34D399` emerald accent) with status pill (`ACTIVE`/`SETUP`/`OFF`), live Now Playing mini-card (album art, title, artist, prev/play-pause/next, heart toggle, open player), prominent "Turn off cover mode" button (switches to "Turn cover mode back on" only when explicitly stopped), multi-device Favorite Devices card (live A2DP connected dot, promote to #1, remove, add paired device, BT shortcut, honest Android 15 + Samsung Modes & Routines note), inline timeout pill chips (`Never`/`1m`/`5m`/`15m`/`60m`/`Custom`), compact permission checklist, and collapsible Advanced & diagnostics card.
+- `CoverService.java`, `MediaListener.java`: always-on cover mode notification now updates dynamically with live track title, artist, and playing/paused state (`setOnlyAlertOnce(true)`), with a single "Turn off" action button; `MediaListener.onMetadataChanged` now notifies `CoverService.mediaChanged()`.
+- `FavoriteBluetooth.java`: upgraded from single device to ordered multi-device list (`favorite_bt_list` in `SharedPreferences`, migrating legacy `favorite_bt_address`/`favorite_bt_name`). Queries live A2DP connected addresses via `queryConnectedA2dp` and reminds after 5s on playback if *none* of the favorites are connected. Still strictly honors Android 15's lack of a public third-party A2DP connect API (no hidden APIs or reflection).
+- `app/build.gradle`: bumped `versionCode 8`, `versionName '0.8'`.
+- Build/verification: CI run pending push; physical Galaxy Z Flip 3 Android 15 testing not yet performed. Local machine lacks JDK/Android SDK.
+- Next: verify CI build passes, deliver `FlipTune-debug-APK`, and test on physical Flip 3 (especially live notification track updates, Turn off/back on toggle, multi-favorite A2DP status dot, and Samsung Modes & Routines tip).
+
+## Prior 0.7 snapshot
 
 Updated 2026-12-30; branch main; previous verified baseline `7c7c8d46f28e6eea675380c2c3363724735c5677`. User wants no repetitive activation clicks, a more modern interface, and favorite Bluetooth device auto-pairing/reconnection.
 

@@ -12,7 +12,10 @@ import java.util.List;
 public final class MediaListener extends NotificationListenerService {
     private final List<MediaController> observed = new ArrayList<>();
     private final MediaController.Callback callback = new MediaController.Callback() {
-        @Override public void onMetadataChanged(MediaMetadata metadata) { MusicWidget.refresh(MediaListener.this); }
+        @Override public void onMetadataChanged(MediaMetadata metadata) {
+            MusicWidget.refresh(MediaListener.this);
+            CoverService.mediaChanged();
+        }
         @Override public void onPlaybackStateChanged(PlaybackState state) { refreshPlayback(); }
         @Override public void onSessionDestroyed() { bind(Media.sessions(MediaListener.this)); }
     };
