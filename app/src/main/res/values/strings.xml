@@ -4,10 +4,10 @@
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#101114</item>
+        <item name="android:windowBackground">#0C0F13</item>
         <item name="android:colorAccent">#A6E3C7</item>
-        <item name="android:navigationBarColor">#101114</item>
-        <item name="android:statusBarColor">#101114</item>
+        <item name="android:navigationBarColor">#0C0F13</item>
+        <item name="android:statusBarColor">#0C0F13</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
     <string name="cover_access_description">Optional keep-awake helper for FlipTune. Checks that the visible cover window belongs to FlipTune, then sends a short tap to a reserved blank area while cover mode is active. No screen content is saved or transmitted.</string>

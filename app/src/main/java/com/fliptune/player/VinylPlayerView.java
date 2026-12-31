@@ -23,8 +23,8 @@ import android.widget.TextView;
 
 /** The same viewport-scaled native controls are used by both cover window modes. */
 class VinylPlayerView extends FrameLayout {
-    private static final int BG=0xff101218, INK=0xfff3f0e9, MUTED=0xff9ba0ac,
-            MINT=0xffa6e3c7, PANEL=0xff242932, PINK=0xfff19aab;
+    private static final int BG=0xff0c0f13, INK=0xfff4f5f6, MUTED=0xffadb5c1,
+            MINT=0xffa6e3c7, PANEL=0xff202630, PINK=0xfff19aab;
     final View pad;
     private final TextView title,artist,timer;
     private final Vinyl vinyl;
@@ -137,10 +137,10 @@ class VinylPlayerView extends FrameLayout {
     private void position(boolean layout){
         if(!layout){textSize(title,portrait?27:28);textSize(artist,portrait?19:17);textSize(timer,16);}
         if(!portrait){
-            place(vinyl,9,10,207,207,layout);
-            place(title,229,14,232,67,layout);
+            place(vinyl,13,12,201,201,layout);
+            place(title,230,17,227,62,layout);
             place(artist,230,83,267,27,layout);
-            place(progress,230,115,266,8,layout);
+            place(progress,230,115,266,10,layout);
             place(previous,229,133,78,66,layout);
             place(play,307,130,98,72,layout);
             place(next,405,133,90,66,layout);
@@ -243,7 +243,7 @@ class VinylPlayerView extends FrameLayout {
             if(s<=0)return;
             c.save();c.translate(getWidth()/2f,getHeight()/2f);c.scale(s,s);
             // Original vinyl design with real media-session album artwork in the label.
-            p.setStyle(Paint.Style.FILL);p.setColor(0xff252932);c.drawRoundRect(-103,-103,103,103,24,24,p);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xff181c23);c.drawRoundRect(-103,-103,103,103,30,30,p);
             p.setColor(0xff0a0b0f);c.drawCircle(-4,2,94,p);
             p.setShader(new LinearGradient(-95,-95,94,98,new int[]{0xff343941,0xff111216,0xff15181d,0xff30353e},null,Shader.TileMode.CLAMP));
             c.drawCircle(-4,2,91,p);p.setShader(null);
@@ -251,26 +251,19 @@ class VinylPlayerView extends FrameLayout {
             for(int r=45;r<=87;r+=4){p.setColor(r%3==0?0xff353a42:0xff1b2027);c.drawCircle(-4,2,r,p);}
             p.setStyle(Paint.Style.FILL);
             c.save();c.translate(-4,2);c.rotate(currentAngle());
-            p.setColor(0xffa6e3c7);c.drawCircle(0,0,40,p);
+            p.setColor(0xffa6e3c7);c.drawCircle(0,0,48,p);
             if(album!=null&&!album.isRecycled()){
-                Path clip=new Path();clip.addCircle(0,0,37,Path.Direction.CW);c.save();c.clipPath(clip);
+                Path clip=new Path();clip.addCircle(0,0,46,Path.Direction.CW);c.save();c.clipPath(clip);
                 int side=Math.min(album.getWidth(),album.getHeight());
                 Rect src=new Rect((album.getWidth()-side)/2,(album.getHeight()-side)/2,(album.getWidth()+side)/2,(album.getHeight()+side)/2);
-                c.drawBitmap(album,src,new RectF(-37,-37,37,37),p);c.restore();
+                c.drawBitmap(album,src,new RectF(-46,-46,46,46),p);c.restore();
             }else{
-                p.setColor(0xff18362c);c.drawCircle(0,0,35,p);
+                p.setColor(0xff18362c);c.drawCircle(0,0,44,p);
                 p.setColor(MINT);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);
                 p.setTextSize(17);c.drawText("FT",0,-1,p);
                 p.setStrokeWidth(2);c.drawLine(0,13,16,13,p);
             }
             p.setColor(0xff080b0f);c.drawCircle(0,0,4,p);c.restore();
-            // Stationary tonearm, angled over the record. 
-            p.setColor(0xff414955);c.drawCircle(71,-76,14,p);
-            p.setColor(0xffa9b0b8);c.drawCircle(71,-76,7,p);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);p.setStrokeCap(Paint.Cap.ROUND);
-            Path arm=new Path();arm.moveTo(71,-76);arm.lineTo(82,-21);arm.lineTo(49,25);c.drawPath(arm,p);
-            p.setStyle(Paint.Style.FILL);p.setColor(0xffc9cfce);
-            c.save();c.translate(47,28);c.rotate(35);c.drawRoundRect(-5,-8,5,8,2,2,p);c.restore();
             c.restore();
             if(playing&&isShown()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(50);
         }

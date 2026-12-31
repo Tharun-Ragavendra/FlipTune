@@ -48,6 +48,7 @@ final class CoverDisplay {
         StringBuilder b = new StringBuilder();
         b.append(android.os.Build.MODEL).append(" / Android ").append(android.os.Build.VERSION.RELEASE).append('\n');
         b.append("Overlay permission: ").append(Settings.canDrawOverlays(context)).append('\n');
+        b.append("Automatic cover: ").append(Prefs.automatic(context)).append('\n');
         b.append("Service: ").append(CoverService.running).append('\n');
         b.append("Timeout: ").append(Prefs.label(context)).append('\n');
         b.append("Strong keep awake: ").append(Prefs.store(context).getBoolean("strong_awake",true)).append('\n');

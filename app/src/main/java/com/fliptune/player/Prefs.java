@@ -7,6 +7,8 @@ import android.provider.Settings;
 final class Prefs {
     static final String COVER_KEY = "cover_screen_timeout";
     static SharedPreferences store(Context c) { return c.getSharedPreferences("settings", Context.MODE_PRIVATE); }
+    static boolean automatic(Context c) { return store(c).getBoolean("cover_mode_requested", true); }
+    static void setAutomatic(Context c, boolean enabled) { store(c).edit().putBoolean("cover_mode_requested", enabled).apply(); }
     static int minutes(Context c) { return store(c).getInt("minutes", 0); }
     static void setMinutes(Context c, int m) { store(c).edit().putInt("minutes", m).apply(); }
     static String label(Context c) { int m = minutes(c); return m == 0 ? "Never" : m + " min"; }

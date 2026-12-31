@@ -1,3 +1,15 @@
+# FlipTune 0.7 — automatic cover player
+
+Open FlipTune once after installing, grant music access and display over other apps, and leave **Automatic cover player** enabled. The service monitors media-session and display changes; start music in your preferred app, fold the phone, then wake the outer screen. No recurring activation button. A persistent status notification lets you stop it. Normal boot/app-update restoration is best-effort; Android 15 may disallow background starts when the service is killed, and force-stop requires reopening the app. Samsung can still dim the screen or return to its own AOD clock. FlipTune does not wake sleeping displays or bypass the lock screen.
+
+The new setup dashboard groups permissions, display options, track favorites, and Bluetooth favorites. The standalone and cover players share the updated native vinyl design.
+
+**Favorite Bluetooth device:** pair the headphones in Android Settings first, then choose them in FlipTune. Android manages normal reconnection. With Nearby devices and notification permissions, FlipTune waits six seconds after playback starts and checks the saved classic A2DP device; if disconnected, it offers a system Bluetooth settings shortcut. Android 15 public APIs cannot force an A2DP connection, so this is a connection reminder, not guaranteed automatic pairing. No hidden reflection APIs, automatic settings taps, scan/location permission, or background pairing attempts.
+
+Run policy checks: `bash tests/run-policy-tests.sh` (JDK 17). Build: `gradle :app:assembleDebug` (Android SDK 35). GitHub Actions runs both. Device test: open the app with permissions, play/fold/wake without pressing anything, pause/resume, close via X, sleep/wake, reboot, stop via switch/notification, and test a previously paired A2DP headset both on and off. Record diagnostics if Samsung returns to the stock clock.
+
+---
+
 # FlipTune 0.6 — Android 15 cover-player prototype
 
 A free, offline, original Android app for an always-visible music-control screen. No ads, subscriptions, network permission or root. It controls a running Android media session (Spotify, YouTube Music, local players, etc.), rather than playing audio itself.

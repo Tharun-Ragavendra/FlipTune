@@ -1,5 +1,16 @@
-# FlipTune — AI handoff
+# FlipTune — AI handoff (0.7)
 
+Updated 2026-12-30; branch main; previous verified baseline `7c7c8d46f28e6eea675380c2c3363724735c5677`. User wants no repetitive activation clicks, a more modern interface, and favorite Bluetooth device auto-pairing/reconnection.
+
+- `MainActivity.java`: modern dark settings dashboard with one persistent Automatic cover player toggle, grouped permissions/timeout/advanced settings, favorite device picker, diagnostics, tracks, and one launcher entry. On resume starts service automatically when music/overlay permissions are granted; Stop disables persisted opt-in. Existing preference is migrated without overwriting explicit stop.
+- `CoverService.java`, `CoverRestartReceiver.java`, `MediaListener.java`, `AutoCoverPolicy.java`: sticky foreground service + media playback callbacks + normal boot/update receiver; only launches when verified cover is awake and music playing. Pause retains controls, explicit close suppresses until resume or next wake, absent session/display closes. Background-start denial logged, no sleeping-display wake, no lock bypass. Existing restricted optional accessibility helper remains.
+- `FavoriteBluetooth.java`: choose bonded device with Nearby devices permission, wait six seconds on playback, check A2DP connection and offer one system-settings notification if disconnected. Android 15 cannot force third-party A2DP reconnection through public APIs, so do not describe as automatic pairing. No hidden API or accessibility settings automation. Bluetooth preference local only.
+- `VinylPlayerView.java`, `PlayerActivity.java`: shared modern record UI for main/cover display, controls/repeat/favorites retained. Version 0.7, code 7.
+- Tests: `bash tests/run-policy-tests.sh` has 17 transition checks, currently **not run locally** (JDK absent); GitHub Actions executes test and SDK35 APK build. `git diff --check` clean. Update with verified workflow result after it completes.
+- Physical Flip3 Android 15 testing **not yet performed**. First test open once after install, grant permissions, enable automatic, play with app closed, fold/wake, pause/resume, dismiss/sleep/wake, reboot, stop; check BT reminder with bonded headset. AOD persistence and physical layout still subject to Samsung firmware. If existing APK uses a different CI debug key, Android may require uninstall/reinstall (removes app prefs); no signing-key change deliberately introduced.
+- Next: verify CI test/build and deliver APK. Verify physical device flow using diagnostics. No extra requested features.
+
+## Prior 0.6 snapshot
 Updated 2026-12-22. Code baseline `b502c3d8a12c907a320d79370f9ac92dc9bc6f57` on `main`, version 0.6.
 
 ## Goal and constraints

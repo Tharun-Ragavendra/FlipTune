@@ -26,6 +26,7 @@ public final class CoverTouchService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         CoverDisplay.status(this, "Cover touch helper connected");
+        CoverService.ensureStarted(this, false);
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) { /* Do not inspect event content. */ }
     @Override public void onInterrupt() {}

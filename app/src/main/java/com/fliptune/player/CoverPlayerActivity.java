@@ -77,7 +77,7 @@ public final class CoverPlayerActivity extends Activity {
         getWindow().setLayout(-1,-1);
         active = new WeakReference<>(this);
 
-        root = new VinylPlayerView(this,()->finish(),()->{
+        root = new VinylPlayerView(this,CoverService::dismissForWake,()->{
             int old=Prefs.minutes(this);
             Prefs.setMinutes(this,old==0?1:old<=1?5:old<=5?15:old<=15?60:0);
             resetTimeout();update();

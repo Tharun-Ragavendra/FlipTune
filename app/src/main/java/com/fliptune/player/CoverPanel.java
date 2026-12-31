@@ -71,7 +71,7 @@ final class CoverPanel {
 
     void show() {
         if (!eligibleDisplay()) throw new IllegalStateException("Cover display inactive");
-        root=new VinylPlayerView(context,()->CoverTouchService.hidePanel(),()->{
+        root=new VinylPlayerView(context,CoverService::dismissForWake,()->{
             int old=Prefs.minutes(context);
             Prefs.setMinutes(context,old==0?1:old<=1?5:old<=5?15:old<=15?60:0);
             resetTimeout();update();
@@ -102,7 +102,7 @@ final class CoverPanel {
 
     private boolean eligibleDisplay() {
         Display d=service.getSystemService(DisplayManager.class).getDisplay(displayId);
-        return CoverService.running && Prefs.store(service).getBoolean("cover_mode_requested",false) &&
+        return CoverService.running && Prefs.automatic(service) &&
                 Settings.canDrawOverlays(service) && CoverDisplay.isCover(d) && d.getState()==Display.STATE_ON;
     }
     private void resetTimeout() {

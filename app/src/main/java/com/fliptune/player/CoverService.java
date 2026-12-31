@@ -22,7 +22,10 @@ public final class CoverService extends Service implements DisplayManager.Displa
     private static final String CHANNEL = "cover_mode";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private DisplayManager displays;
-    private boolean attemptedThisWake;
+    private FavoriteBluetooth favorite;
+    private final AutoCoverPolicy policy = new AutoCoverPolicy();
+    private static CoverService instance;
+    private static long lastBackgroundStart = -30_000;
     private int lastCoverState = Display.STATE_UNKNOWN;
     static boolean running;
     private final Runnable check = this::checkCover;
@@ -37,8 +40,38 @@ public final class CoverService extends Service implements DisplayManager.Displa
         }
     };
 
+    // Visible setup, boot/update, and Android-bound listeners all use this gate.
+    // Android may reject background FGS starts; never force an activity or wake a sleeping screen.
+    static boolean ensureStarted(Context context, boolean visible) {
+        if (!Prefs.automatic(context) || !Settings.canDrawOverlays(context)
+            || !context.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(Media.component(context))) return false;
+        if (running) { mediaChanged(); return true; }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!visible && now - lastBackgroundStart < 10_000) return false;
+        lastBackgroundStart = now;
+        try {
+            context.startForegroundService(new Intent(context, CoverService.class));
+            return true;
+        } catch (RuntimeException e) {
+            CoverDisplay.status(context, "Automatic start deferred: " + e.getClass().getSimpleName());
+            return false;
+        }
+    }
+    static void mediaChanged() {
+        CoverService s = instance;
+        if (s != null && running) s.scheduleCheck();
+    }
+    static void dismissForWake() {
+        CoverService s = instance;
+        if (s != null) s.policy.dismiss();
+        CoverPlayerActivity.closeActive();
+        CoverTouchService.hidePanel();
+    }
+
     @Override public void onCreate() {
         super.onCreate();
+        instance = this;
+        favorite = new FavoriteBluetooth(this);
         displays = getSystemService(DisplayManager.class);
         displays.registerDisplayListener(this, handler);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
@@ -50,7 +83,7 @@ public final class CoverService extends Service implements DisplayManager.Displa
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
-            Prefs.store(this).edit().putBoolean("cover_mode_requested",false).apply();
+            Prefs.setAutomatic(this,false);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -62,18 +95,18 @@ public final class CoverService extends Service implements DisplayManager.Displa
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_fliptune).setContentTitle("FlipTune cover mode")
-                .setContentText("Fold and wake the cover display")
+                .setContentText("Ready when music plays · wake the cover screen")
                 .setContentIntent(setup).setOngoing(true)
                 .addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
         startForeground(23,n);
-        if (!Settings.canDrawOverlays(this) || !Prefs.store(this).getBoolean("cover_mode_requested",false)) {
-            CoverDisplay.status(this,"Overlay permission missing");
+        if (!Settings.canDrawOverlays(this) || !Prefs.automatic(this)
+                || !nm.isNotificationListenerAccessGranted(Media.component(this))) {
+            CoverDisplay.status(this,"Automatic cover is disabled or permissions missing");
             stopSelf();
             return START_NOT_STICKY;
         }
         running = true;
-        attemptedThisWake = false;
-        CoverDisplay.status(this,"Waiting for cover display");
+        CoverDisplay.status(this,"Automatic cover mode ready");
         handler.removeCallbacks(check);
         handler.post(check);
         return START_STICKY;
@@ -81,23 +114,22 @@ public final class CoverService extends Service implements DisplayManager.Displa
 
     private void checkCover() {
         if (!running) return;
-        if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
+        if (!Prefs.automatic(this) || !Settings.canDrawOverlays(this)) { stopSelf(); return; }
         Display d = CoverDisplay.find(this);
         int state = d == null ? Display.STATE_UNKNOWN : d.getState();
         if (state != lastCoverState) CoverDisplay.status(this,"Cover display state " + lastCoverState + " -> " + state);
-        if (state != Display.STATE_ON) {
-            attemptedThisWake = false;
+        lastCoverState = state;
+        android.media.session.MediaController media = Media.active(this);
+        boolean on = state == Display.STATE_ON;
+        favorite.playback(Media.playing(media));
+        AutoCoverPolicy.Action action = policy.evaluate(on, media != null, Media.playing(media));
+        if (action == AutoCoverPolicy.Action.HIDE) {
             CoverPlayerActivity.closeActive();
             CoverTouchService.hidePanel();
-        } else if (lastCoverState != Display.STATE_ON) {
-            attemptedThisWake = false;
-        }
-        lastCoverState = state;
-        if (state == Display.STATE_ON && !attemptedThisWake) {
-            attemptedThisWake = true;
+        } else if (action == AutoCoverPolicy.Action.SHOW) {
             boolean panelMode = Prefs.store(this).getBoolean("service_overlay",true);
             if (!panelMode || !CoverTouchService.showPanel(d)) {
-                CoverDisplay.status(this,"Using original activity cover mode");
+                CoverDisplay.status(this,"Using activity cover mode");
                 CoverDisplay.launch(this,d);
             }
         }
@@ -114,6 +146,8 @@ public final class CoverService extends Service implements DisplayManager.Displa
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public void onDestroy() {
         running = false;
+        if (favorite != null) favorite.close();
+        if (instance == this) instance = null;
         handler.removeCallbacksAndMessages(null);
         if (displays != null) displays.unregisterDisplayListener(this);
         try { unregisterReceiver(screen); } catch (RuntimeException ignored) {}

@@ -1,177 +1,201 @@
 package com.fliptune.player;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
-import android.graphics.Color;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 public final class MainActivity extends Activity {
-    private static final int INK = Color.WHITE, MUTED = 0xffa7aab0, MINT = 0xffa6e3c7;
-    private TextView timer, status, coverStatus;
-    private EditText custom;
+    private static final int BG=0xff0c0f13, CARD=0xff181c23, INK=0xfff4f5f6,
+        MUTED=0xffadb5c1, MINT=0xffa6e3c7, EDGE=0xff2a323d;
+    private TextView state, detail, overlayButton, musicButton, bluetoothLabel, timer;
+    private Switch automatic;
+    private boolean updating;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable statusTick = new Runnable() {
+        @Override public void run() { refresh(); handler.postDelayed(this,1000); }
+    };
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-    private TextView text(String s, int size, int color) {
-        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); return t;
+    private GradientDrawable rounded(int color, int radius) {
+        GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius));return d;
     }
-    private Button button(String s, Runnable run) {
-        Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setOnClickListener(v -> run.run()); return b;
+    private TextView text(String s,int size,int color,boolean bold) {
+        TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
+        t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));
+        t.setIncludeFontPadding(false);t.setLineSpacing(dp(3),1f);return t;
     }
-    private void choose(int minutes) {
-        Prefs.setMinutes(this, minutes);
-        timer.setText("Player screen: " + Prefs.label(this));
-        MusicWidget.refresh(this);
-        status.setText("Saved. Open FlipTune Player to use it.");
+    private void gap(LinearLayout box,int h){box.addView(new View(this),new LinearLayout.LayoutParams(1,dp(h)));}
+    private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private LinearLayout card(LinearLayout parent) {
+        LinearLayout c=column(); c.setPadding(dp(16),dp(16),dp(16),dp(16)); c.setBackground(rounded(CARD,22));
+        parent.addView(c,new LinearLayout.LayoutParams(-1,-2));gap(parent,12);return c;
     }
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(20),dp(20),dp(20),dp(20));
-        scroll.addView(root);
-        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
-            android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
-            return insets;
+    private Button button(String title,boolean primary,Runnable action) {
+        Button b=new Button(this); b.setText(title);b.setAllCaps(false);b.setTextSize(14);
+        b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setTextColor(primary?BG:INK);
+        b.setPadding(dp(14),dp(8),dp(14),dp(8));b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x228b99aa),rounded(primary?MINT:EDGE,14),null));
+        b.setOnClickListener(v->action.run());return b;
+    }
+    private void action(LinearLayout c,String label,boolean primary,Runnable run) {
+        c.addView(button(label,primary,run),new LinearLayout.LayoutParams(-1,-2));gap(c,8);
+    }
+    private void openSettings(String action,boolean packageUri){
+        try {startActivity(packageUri?new Intent(action,Uri.parse("package:"+getPackageName())):new Intent(action));}
+        catch(RuntimeException e){Toast.makeText(this,"Settings unavailable",Toast.LENGTH_SHORT).show();}
+    }
+    private boolean musicAccess(){
+        return getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(Media.component(this));
+    }
+    private void startIfReady(){
+        if(Prefs.automatic(this)&&Settings.canDrawOverlays(this)&&musicAccess())
+            CoverService.ensureStarted(this,true);
+    }
+    private void notifyPermission(){
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},20);
+    }
+    private void toggle(LinearLayout box,String label,String key,boolean fallback) {
+        Switch sw=new Switch(this);sw.setText(label);sw.setTextColor(INK);sw.setTextSize(14);
+        sw.setMinHeight(dp(48));sw.setChecked(Prefs.store(this).getBoolean(key,fallback));
+        sw.setOnCheckedChangeListener((b,on)->Prefs.store(this).edit().putBoolean(key,on).apply());
+        box.addView(sw);gap(box,4);
+    }
+    private void favorites(){
+        String[] names=MediaExtras.favoriteNames(this);
+        new AlertDialog.Builder(this).setTitle("Favorite tracks")
+            .setMessage(names.length==0?"Tap the heart on the player to save a track here.":android.text.TextUtils.join("\n\n",names))
+            .setPositiveButton("Done",null).show();
+    }
+    private void chooseTimeout(){
+        String[] labels={"Never","1 minute","5 minutes","15 minutes","60 minutes","Custom"};
+        int[] values={0,1,5,15,60};
+        new AlertDialog.Builder(this).setTitle("Screen timeout").setItems(labels,(d,i)->{
+            if(i<values.length){Prefs.setMinutes(this,values[i]);refresh();MusicWidget.refresh(this);}
+            else {
+                android.widget.EditText field=new android.widget.EditText(this);
+                field.setHint("1–1440 minutes");field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Custom timeout").setView(field)
+                    .setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+                dialog.setOnShowListener(a->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                    try{int n=Integer.parseInt(field.getText().toString());if(n<1||n>1440)throw new NumberFormatException();
+                        Prefs.setMinutes(this,n);MusicWidget.refresh(this);refresh();dialog.dismiss();}
+                    catch(NumberFormatException e){field.setError("Enter 1–1440 minutes");}
+                }));dialog.show();
+            }
+        }).show();
+    }
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);
+        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(BG);scroll.setFillViewport(true);
+        LinearLayout root=column();root.setPadding(dp(20),dp(22),dp(20),dp(24));scroll.addView(root);
+        scroll.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
         });
         setContentView(scroll);
-        TextView header = text("FlipTune", 30, INK); header.setTypeface(null,Typeface.BOLD); root.addView(header);
-        root.addView(text("Cover-screen music player",14,MUTED));
-        root.addView(button("Open music player", () -> startActivity(new Intent(this, PlayerActivity.class))));
-        root.addView(button("View favorite tracks", () -> {
-            String[] names=MediaExtras.favoriteNames(this);
-            android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("FlipTune favorites");
-            if(names.length==0)dialog.setMessage("Tap the heart on the cover player to save a track here.");
-            else dialog.setMessage(android.text.TextUtils.join("\n\n",names));
-            dialog.setPositiveButton("Close",null).show();
-        }));
-        TextView coverTitle = text("Direct cover mode (experimental)",19,MINT);
-        coverTitle.setPadding(0,dp(12),0,0); root.addView(coverTitle);
-        root.addView(text("Shows FlipTune on the outer screen without Samsung's widget picker. The overlay shows song information and music controls even when the phone is folded and locked.",12,MUTED));
-        root.addView(button("1. Allow display over other apps", () -> {
-            try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))); }
-            catch(RuntimeException e) { Toast.makeText(this,"Overlay settings unavailable",Toast.LENGTH_SHORT).show(); }
-        }));
-        CheckBox stronger = new CheckBox(this);
-        stronger.setText("Stronger keep-awake (recommended)");
-        stronger.setChecked(Prefs.store(this).getBoolean("strong_awake",true));
-        stronger.setOnCheckedChangeListener((b, checked) ->
-                Prefs.store(this).edit().putBoolean("strong_awake",checked).apply());
-        root.addView(stronger);
-        root.addView(text("Requests a dim screen wake lock only while the cover player is open. Some Samsung firmware may ignore it. Disable if it affects the main display; use Stop cover mode when finished.",12,MUTED));
-        CheckBox touch = new CheckBox(this);
-        touch.setText("Auto-touch keep-awake (experimental)");
-        touch.setChecked(Prefs.store(this).getBoolean("auto_touch",false));
-        touch.setOnCheckedChangeListener((b,checked) ->
-                Prefs.store(this).edit().putBoolean("auto_touch",checked).apply());
-        root.addView(touch);
-        root.addView(text("Optional: sends a short keep-awake touch only to a checked blank area in FlipTune's own visible cover window. It requires Accessibility permission to verify the window and dispatch gestures. No window content is read or shared; stop cover mode to stop touches.",12,MUTED));
-        root.addView(button("Enable cover keep-awake accessibility", () -> {
-            try {startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
-            catch(RuntimeException e){Toast.makeText(this,"Accessibility settings unavailable",Toast.LENGTH_SHORT).show();}
-        }));
-        CheckBox panel = new CheckBox(this);
-        panel.setText("Service-hosted cover player (new)");
-        panel.setChecked(Prefs.store(this).getBoolean("service_overlay",true));
-        panel.setOnCheckedChangeListener((b,checked) ->
-            Prefs.store(this).edit().putBoolean("service_overlay",checked).apply());
-        root.addView(panel);
-        root.addView(text("Uses the optional accessibility helper to display the player without depending on a background Activity. Restart cover mode after changing this. If it doesn't appear, turn this option off.",12,MUTED));
-        CheckBox focus = new CheckBox(this);
-        focus.setText("Try focusable cover window");
-        focus.setChecked(Prefs.store(this).getBoolean("focusable_cover",false));
-        focus.setOnCheckedChangeListener((b,checked) ->
-                Prefs.store(this).edit().putBoolean("focusable_cover",checked).apply());
-        root.addView(focus);
-        root.addView(text("Alternative without accessibility. Changing this requires stopping and restarting cover mode. Turn it off if the player doesn't show.",12,MUTED));
-        root.addView(button("2. Start cover mode", () -> {
-            if(!Settings.canDrawOverlays(this)) {
-                coverStatus.setText("First grant display over other apps.");
-                return;
-            }
-            if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},20);
-            }
-            try {
-                Prefs.store(this).edit().putBoolean("cover_mode_requested",true).apply();
-                startForegroundService(new Intent(this,CoverService.class));
-                coverStatus.setText("Starting. Fold the phone and wake its cover screen.");
-            } catch(RuntimeException e) {
-                coverStatus.setText("Start failed: "+e.getClass().getSimpleName());
-            }
-        }));
-        root.addView(button("Stop cover mode", () -> {
-            Prefs.store(this).edit().putBoolean("cover_mode_requested",false).apply();
-            stopService(new Intent(this,CoverService.class));
-            coverStatus.setText("Stopped. The Samsung cover screen is restored.");
-        }));
-        root.addView(button("Copy cover diagnostics", () -> {
-            String info=CoverDisplay.diagnostics(this);
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("FlipTune diagnostics",info));
-            coverStatus.setText(info+"\nCopied.");
-        }));
-        coverStatus=text(CoverDisplay.diagnostics(this),12,MUTED);
-        root.addView(coverStatus);
+        root.addView(text("F L I P T U N E   /   0.7",11,MINT,true));gap(root,10);
+        root.addView(text("Music, outside.",32,INK,true));gap(root,6);
+        root.addView(text("Your Galaxy cover screen, ready when you play.",14,MUTED,false));gap(root,22);
 
-        root.addView(button("Enable music access", () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
-        root.addView(text("Music access lets FlipTune read active media sessions and send playback commands. Nothing is uploaded.",12,MUTED));
-        timer = text("Player screen: " + Prefs.label(this),19,MINT);
-        timer.setPadding(0,dp(20),0,dp(4)); root.addView(timer);
-        LinearLayout presets = new LinearLayout(this);
-        for (int n : new int[]{1,5,15,60,0}) {
-            Button b = button(n == 0 ? "Never" : n+"m", () -> choose(n));
-            b.setPadding(0,0,0,0);
-            presets.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));
-        }
-        root.addView(presets);
-        custom = new EditText(this); custom.setHint("Custom minutes (1–1440)");
-        custom.setInputType(InputType.TYPE_CLASS_NUMBER); custom.setSingleLine(true);
-        root.addView(custom);
-        root.addView(button("Save custom timeout", () -> {
-            try {
-                int n=Integer.parseInt(custom.getText().toString());
-                if(n<1 || n>1440) throw new NumberFormatException();
-                choose(n);
-            } catch(NumberFormatException e) { custom.setError("Enter 1 to 1440 minutes"); }
-        }));
-        root.addView(text("Screen stays awake while FlipTune Player is visible. After a finite period it returns to normal Android timeout. Never keeps the player window awake, not the entire locked phone.",12,MUTED));
-        TextView systemTitle = text("Samsung timeout (experimental)",17,INK);
-        systemTitle.setPadding(0,dp(20),0,0); root.addView(systemTitle);
-        root.addView(text("Your Flip may ignore this firmware-specific setting. Never is represented by 24 hours for this mode. Stock cover widgets are not directly controlled by the player window.",12,MUTED));
-        root.addView(button("Allow Modify system settings", () -> {
-            try { startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:"+getPackageName()))); }
-            catch(RuntimeException e) { Toast.makeText(this,"Settings page unavailable",Toast.LENGTH_SHORT).show(); }
-        }));
-        root.addView(button("Apply saved timeout to Samsung cover", () -> status.setText(Prefs.applyCover(this))));
-        root.addView(button("Restore original Samsung timeout", () -> status.setText(Prefs.restoreCover(this))));
-        root.addView(button("Copy ADB fallback command", () -> {
-            int seconds = Prefs.minutes(this)==0 ? 86400 : Prefs.minutes(this)*60;
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("FlipTune ADB","adb shell settings put system cover_screen_timeout "+seconds));
-            status.setText("Copied. Use only after checking that the cover timeout key exists.");
-        }));
-        status=text("",13,MINT); status.setPadding(0,dp(8),0,dp(8)); root.addView(status);
-        root.addView(text("Widget: add FlipTune Music in a compatible cover launcher. Samsung's native picker may not accept third-party widgets. Low brightness is recommended to reduce OLED wear.",12,MUTED));
+        LinearLayout hero=card(root);
+        state=text("Checking setup",23,INK,true);hero.addView(state);gap(hero,5);
+        detail=text("",14,MUTED,false);hero.addView(detail);gap(hero,14);
+        automatic=new Switch(this);automatic.setText("Automatic cover player");automatic.setTextColor(INK);automatic.setTextSize(16);
+        automatic.setMinHeight(dp(52));automatic.setChecked(Prefs.automatic(this));
+        automatic.setOnCheckedChangeListener((b,on)->{
+            if(updating)return;
+            Prefs.setAutomatic(this,on);
+            if(on)startIfReady();else stopService(new Intent(this,CoverService.class));
+            refresh();
+        });hero.addView(automatic);gap(hero,8);
+        action(hero,"Open player",true,()->startActivity(new Intent(this,PlayerActivity.class)));
+        action(hero,"Favorite tracks",false,this::favorites);
+
+        LinearLayout setup=card(root);
+        setup.addView(text("Permissions",20,INK,true));gap(setup,5);
+        setup.addView(text("Set these once. FlipTune starts automatically when they’re ready.",13,MUTED,false));gap(setup,12);
+        overlayButton=button("Allow cover overlay",false,()->openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,true));
+        setup.addView(overlayButton);gap(setup,8);
+        musicButton=button("Allow music access",false,()->openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS,false));
+        setup.addView(musicButton);gap(setup,8);
+        action(setup,"Accessibility helper (optional)",false,()->openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS,false));
+        if(Build.VERSION.SDK_INT>=33)action(setup,"Allow status notifications",false,this::notifyPermission);
+        setup.addView(text("Music access controls your existing music app. The optional helper stays limited to FlipTune’s own cover window.",12,MUTED,false));
+
+        LinearLayout bt=card(root);
+        bt.addView(text("Favorite Bluetooth device",20,INK,true));gap(bt,8);
+        bluetoothLabel=text("",14,MUTED,false);bt.addView(bluetoothLabel);gap(bt,12);
+        action(bt,"Choose already-paired device",false,()->FavoriteBluetooth.choose(this,this::refresh));
+        toggle(bt,"Remind me if favorite is disconnected","favorite_bt_reminder",true);
+        action(bt,"Bluetooth settings",false,()->openSettings(Settings.ACTION_BLUETOOTH_SETTINGS,false));
+        bt.addView(text("Android reconnects paired headphones when available. FlipTune checks your favorite when music starts and can offer a quick connection shortcut; Android 15 does not let ordinary apps force an audio-profile connection.",12,MUTED,false));
+
+        LinearLayout screen=card(root);
+        screen.addView(text("Display",20,INK,true));gap(screen,8);
+        timer=text("",14,MINT,true);screen.addView(timer);gap(screen,8);
+        action(screen,"Change timeout",false,this::chooseTimeout);
+        toggle(screen,"Stronger keep-awake","strong_awake",true);
+        screen.addView(text("Samsung firmware can still return to its clock. Never requests an awake cover window while the player is visible.",12,MUTED,false));
+        gap(root,2);
+        TextView advanced=text("Advanced settings  ›",15,MINT,true);
+        advanced.setPadding(dp(10),dp(15),dp(10),dp(15));advanced.setClickable(true);root.addView(advanced);
+        LinearLayout extra=card(root);extra.setVisibility(View.GONE);
+        advanced.setOnClickListener(v->{boolean show=extra.getVisibility()!=View.VISIBLE;extra.setVisibility(show?View.VISIBLE:View.GONE);advanced.setText(show?"Advanced settings  ⌄":"Advanced settings  ›");});
+        toggle(extra,"Service-hosted overlay","service_overlay",true);
+        toggle(extra,"Focusable cover window","focusable_cover",false);
+        toggle(extra,"Auto-touch keep-awake (optional)","auto_touch",false);
+        extra.addView(text("Only touches a verified blank part of FlipTune’s own cover window. Changes to overlay mode take effect next time the cover wakes.",12,MUTED,false));gap(extra,8);
+        action(extra,"Copy diagnostics",false,()->{
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("FlipTune diagnostics",CoverDisplay.diagnostics(this)));
+            Toast.makeText(this,"Diagnostics copied",Toast.LENGTH_SHORT).show();
+        });
+        action(extra,"Modify Samsung timeout permission",false,()->openSettings(Settings.ACTION_MANAGE_WRITE_SETTINGS,true));
+        action(extra,"Apply Samsung timeout (experimental)",false,()->Toast.makeText(this,Prefs.applyCover(this),Toast.LENGTH_LONG).show());
+        action(extra,"Restore Samsung timeout",false,()->Toast.makeText(this,Prefs.restoreCover(this),Toast.LENGTH_LONG).show());
+        root.addView(text("Offline by design  •  No accounts, ads or tracking",12,MUTED,false));refresh();
     }
-    @Override public void onResume() {
-        super.onResume();
-        if(coverStatus!=null) coverStatus.setText(CoverDisplay.diagnostics(this));
-        if(timer!=null) timer.setText("Player screen: "+Prefs.label(this));
-        MusicWidget.refresh(this);
+    private void refresh(){
+        if(state==null)return;
+        boolean enabled=Prefs.automatic(this), overlay=Settings.canDrawOverlays(this), music=musicAccess();
+        updating=true;automatic.setChecked(enabled);updating=false;
+        if(!enabled){state.setText("Paused");detail.setText("Turn on automatic cover player whenever you want.");}
+        else if(!overlay||!music){state.setText("Finish setup");detail.setText("Grant the remaining permissions below.");}
+        else if(CoverService.running){state.setText("Ready to play");detail.setText("Start music, fold your phone and wake the cover screen.");}
+        else {state.setText("Starting automatically");detail.setText("If Android stopped the service, opening FlipTune restores it.");}
+        overlayButton.setText(overlay?"✓  Cover overlay enabled":"Allow cover overlay");
+        musicButton.setText(music?"✓  Music access enabled":"Allow music access");
+        timer.setText("Screen timeout · "+Prefs.label(this));
+        bluetoothLabel.setText(FavoriteBluetooth.label(this));
+    }
+    @Override protected void onResume(){super.onResume();startIfReady();refresh();handler.removeCallbacks(statusTick);handler.post(statusTick);MusicWidget.refresh(this);}
+    @Override protected void onPause(){handler.removeCallbacks(statusTick);super.onPause();}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(request,permissions,grants);
+        if(request==FavoriteBluetooth.REQUEST && grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)FavoriteBluetooth.choose(this,this::refresh);
+        refresh();
     }
 }
